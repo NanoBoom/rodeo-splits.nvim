@@ -28,14 +28,31 @@ function M.rodeo_bin()
   return 'rodeo'
 end
 
+local function has_rodeo_marker()
+  if vim.env.RODEO_CTL_SOCKET ~= nil and vim.env.RODEO_CTL_SOCKET ~= '' then
+    return true
+  end
+  if vim.env.HC_TERMINAL_ID ~= nil and vim.env.HC_TERMINAL_ID ~= '' then
+    return true
+  end
+  local bin = vim.env.HERDR_BIN_PATH
+  if type(bin) == 'string' and bin ~= '' then
+    local base = vim.fn.fnamemodify(bin, ':t')
+    if base == 'rodeo' then
+      return true
+    end
+  end
+  return false
+end
+
 ---Check if Neovim is running inside a rodeo session (isolated from plain herdr).
+---Supports panes spawned both by live TUI (RODEO_CTL_SOCKET) and headless CLI (HC_TERMINAL_ID).
 ---@return boolean
 function M.is_in_session()
-  return vim.env.RODEO_CTL_SOCKET ~= nil
-    and vim.env.RODEO_CTL_SOCKET ~= ''
-    and vim.env.HERDR_ENV == '1'
+  return vim.env.HERDR_ENV == '1'
     and vim.env.HERDR_PANE_ID ~= nil
     and vim.env.HERDR_PANE_ID ~= ''
+    and has_rodeo_marker()
 end
 
 ---Get the current rodeo pane ID when inside a session.

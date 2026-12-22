@@ -11,17 +11,19 @@ function M.check()
 
   if rodeo.is_in_session() then
     vim.health.ok(
-      ('Running inside rodeo (RODEO_CTL_SOCKET=%s, HERDR_PANE_ID=%s)'):format(
-        tostring(vim.env.RODEO_CTL_SOCKET),
-        tostring(vim.env.HERDR_PANE_ID)
+      ('Running inside rodeo (HERDR_PANE_ID=%s, HC_TERMINAL_ID=%s, RODEO_CTL_SOCKET=%s)'):format(
+        tostring(vim.env.HERDR_PANE_ID),
+        tostring(vim.env.HC_TERMINAL_ID),
+        tostring(vim.env.RODEO_CTL_SOCKET)
       )
     )
   else
     vim.health.warn(
-      ('Not inside a rodeo session (RODEO_CTL_SOCKET=%s, HERDR_ENV=%s, HERDR_PANE_ID=%s)'):format(
-        tostring(vim.env.RODEO_CTL_SOCKET),
+      ('Not inside a rodeo session (HERDR_ENV=%s, HERDR_PANE_ID=%s, HC_TERMINAL_ID=%s, RODEO_CTL_SOCKET=%s)'):format(
         tostring(vim.env.HERDR_ENV),
-        tostring(vim.env.HERDR_PANE_ID)
+        tostring(vim.env.HERDR_PANE_ID),
+        tostring(vim.env.HC_TERMINAL_ID),
+        tostring(vim.env.RODEO_CTL_SOCKET)
       )
     )
   end

@@ -21,9 +21,11 @@ local function with_env(overrides, fn)
   end
 end
 
-T.test('is_in_session requires RODEO_CTL_SOCKET, HERDR_ENV=1, and HERDR_PANE_ID', function()
+T.test('is_in_session detects live/headless rodeo panes and excludes plain herdr', function()
   with_env({
     RODEO_CTL_SOCKET = '/tmp/rodeo.sock',
+    HC_TERMINAL_ID = false,
+    HERDR_BIN_PATH = false,
     HERDR_ENV = '1',
     HERDR_PANE_ID = 'p1',
   }, function()
@@ -31,11 +33,35 @@ T.test('is_in_session requires RODEO_CTL_SOCKET, HERDR_ENV=1, and HERDR_PANE_ID'
     T.eq(rodeo.current_pane_id(), 'p1')
   end)
 
-  -- Plain herdr session without RODEO_CTL_SOCKET must NOT activate rodeo-splits
+  -- Headless/migrated rodeo pane has HC_TERMINAL_ID without RODEO_CTL_SOCKET
   with_env({
     RODEO_CTL_SOCKET = false,
+    HC_TERMINAL_ID = 't2c',
+    HERDR_BIN_PATH = false,
     HERDR_ENV = '1',
     HERDR_PANE_ID = 'p1',
+  }, function()
+    T.ok(rodeo.is_in_session())
+  end)
+
+  -- Explicit HERDR_BIN_PATH pointing to rodeo also identifies rodeo
+  with_env({
+    RODEO_CTL_SOCKET = false,
+    HC_TERMINAL_ID = false,
+    HERDR_BIN_PATH = '/Users/dev/.local/bin/rodeo',
+    HERDR_ENV = '1',
+    HERDR_PANE_ID = 'p1',
+  }, function()
+    T.ok(rodeo.is_in_session())
+  end)
+
+  -- Plain herdr session must NOT activate rodeo-splits
+  with_env({
+    RODEO_CTL_SOCKET = false,
+    HC_TERMINAL_ID = false,
+    HERDR_BIN_PATH = '/opt/homebrew/bin/herdr',
+    HERDR_ENV = '1',
+    HERDR_PANE_ID = 'w1:p1',
   }, function()
     T.eq(rodeo.is_in_session(), false)
     T.eq(rodeo.current_pane_id(), nil)

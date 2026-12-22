@@ -394,7 +394,11 @@ command = "~/.local/bin/rodeo-resize.sh right"
 -- rodeo-splits.lua
 return {
   dir = "~/Projects/NanoBoom/rodeo-splits.nvim",
-  cond = vim.env.RODEO_CTL_SOCKET ~= nil and vim.env.RODEO_CTL_SOCKET ~= "",
+  cond = vim.env.HERDR_ENV == "1"
+    and (
+      (vim.env.RODEO_CTL_SOCKET ~= nil and vim.env.RODEO_CTL_SOCKET ~= "")
+      or (vim.env.HC_TERMINAL_ID ~= nil and vim.env.HC_TERMINAL_ID ~= "")
+    ),
   event = "VeryLazy",
   config = function()
     require("rodeo-splits").setup({

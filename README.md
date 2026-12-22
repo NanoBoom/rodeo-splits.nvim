@@ -18,7 +18,11 @@ Seamless navigation and resizing between Neovim splits and `rodeo` panes, with z
   "NanoBoom/rodeo-splits.nvim",
   -- For local development:
   -- dir = vim.fn.expand("~/Projects/NanoBoom/rodeo-splits.nvim"),
-  cond = vim.env.RODEO_CTL_SOCKET ~= nil and vim.env.RODEO_CTL_SOCKET ~= "",
+  cond = vim.env.HERDR_ENV == "1"
+    and (
+      (vim.env.RODEO_CTL_SOCKET ~= nil and vim.env.RODEO_CTL_SOCKET ~= "")
+      or (vim.env.HC_TERMINAL_ID ~= nil and vim.env.HC_TERMINAL_ID ~= "")
+    ),
   event = "VeryLazy",
   build = ':lua require("rodeo-splits").install_scripts()',
   config = function()
