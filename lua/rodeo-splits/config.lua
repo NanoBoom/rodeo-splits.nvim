@@ -5,6 +5,7 @@
 ---@field nav_at_edge 'wrap'|'stop'
 ---@field unzoom_on_nav boolean
 ---@field cli_timeout_ms number
+---@field transport 'auto'|'cli'|'osc'
 ---@field nav_keys table<string,string>
 ---@field resize_keys table<string,string>
 ---@field ignored_buftypes string[]
@@ -36,6 +37,7 @@ local non_managed_defaults = {
   neovim_amount = 3,
   at_edge = 'wrap',
   cli_timeout_ms = 1000,
+  transport = 'auto',
   ignored_buftypes = { 'nofile', 'quickfix', 'prompt', 'help', 'terminal' },
   ignored_filetypes = {
     'NvimTree',

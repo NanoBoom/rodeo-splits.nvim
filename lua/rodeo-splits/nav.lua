@@ -125,6 +125,10 @@ function M.move_cursor(direction, opts)
   -- Command-line window (q:, q/, q?): never run wincmd (raises E11).
   if win.is_command_line_window() then
     if will_wrap and rodeo.is_in_session() then
+      if rodeo.transport() == 'osc' then
+        rodeo.focus_pane(direction)
+        return
+      end
       local state = rodeo.get_pane_state()
       if state and state.edges then
         if state.edges[direction] == false then
@@ -170,6 +174,20 @@ function M.move_cursor(direction, opts)
   if not rodeo.is_in_session() then
     if will_wrap and count == 1 then
       apply_at_edge(nil)
+    end
+    return
+  end
+
+  if rodeo.transport() == 'osc' then
+    if at_edge_behavior == 'wrap' and #vim.api.nvim_tabpage_list_wins(0) == 1 then
+      rodeo.focus_pane(direction)
+      return
+    end
+    local state = rodeo.get_pane_state()
+    if state and type(state.panes) == 'table' and #state.panes == 1 then
+      apply_at_edge(nil)
+    else
+      rodeo.focus_pane(direction)
     end
     return
   end

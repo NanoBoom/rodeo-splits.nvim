@@ -230,6 +230,33 @@ T.test('embedded float navigates directly to neighbor split without focusing par
   end)
 end)
 
+local function with_remote_osc_env(fn)
+  local saved = {
+    RODEO_CTL_SOCKET = vim.env.RODEO_CTL_SOCKET,
+    HC_TERMINAL_ID = vim.env.HC_TERMINAL_ID,
+    HERDR_ENV = vim.env.HERDR_ENV,
+    HERDR_PANE_ID = vim.env.HERDR_PANE_ID,
+  }
+  vim.env.RODEO_CTL_SOCKET = nil
+  vim.env.HC_TERMINAL_ID = 't1'
+  vim.env.HERDR_ENV = '1'
+  vim.env.HERDR_PANE_ID = 'p1'
+  config.transport = 'auto'
+  config.unzoom_on_nav = true
+  config.nav_at_edge = 'wrap'
+  config.at_edge = 'wrap'
+  local ok, err = xpcall(fn, debug.traceback)
+  for k, v in pairs(saved) do
+    vim.env[k] = v
+  end
+  config.transport = 'auto'
+  rodeo._set_exec(nil)
+  rodeo._set_osc(nil)
+  if not ok then
+    error(err, 2)
+  end
+end
+
 T.test('true float forwards directly to rodeo focus', function()
   with_rodeo_env(function()
     local calls = {}
@@ -250,6 +277,154 @@ T.test('true float forwards directly to rodeo focus', function()
     nav.move_cursor('left')
     T.eq(calls, { { 'pane', 'focus', '--direction', 'left', '--current' } })
     vim.api.nvim_win_close(float_win, true)
+  end)
+end)
+
+T.test('remote osc: single window at edge emits focus OSC with zero CLI calls', function()
+  with_remote_osc_env(function()
+    local sent, exec_calls = {}, 0
+    rodeo._set_exec(function()
+      exec_calls = exec_calls + 1
+      return '{}', '', 0
+    end)
+    rodeo._set_osc(function(seq)
+      sent[#sent + 1] = seq
+      return true
+    end)
+    vim.cmd('only!')
+    nav.move_cursor('right')
+    T.eq(exec_calls, 0)
+    T.eq(sent, { '\27]7578;rodeo;focus;right\7' })
+  end)
+end)
+
+T.test('remote osc: multi-split at edge in 2-pane tab emits focus OSC', function()
+  with_remote_osc_env(function()
+    local sent, exec_calls = {}, 0
+    rodeo._set_exec(function()
+      exec_calls = exec_calls + 1
+      return vim.json.encode({
+        result = {
+          edges = {
+            pane_id = 'p1',
+            left = true,
+            right = false,
+            up = true,
+            down = true,
+            layout = {
+              zoomed = false,
+              panes = {
+                { pane_id = 'p1', rect = { x = 0, y = 0, width = 60, height = 40 } },
+                { pane_id = 'p2', rect = { x = 60, y = 0, width = 60, height = 40 } },
+              },
+            },
+          },
+        },
+      }), '', 0
+    end)
+    rodeo._set_osc(function(seq)
+      sent[#sent + 1] = seq
+      return true
+    end)
+    vim.cmd('only!')
+    vim.cmd('vsplit')
+    nav.move_cursor('right')
+    T.eq(exec_calls, 1)
+    T.eq(sent, { '\27]7578;rodeo;focus;right\7' })
+    vim.cmd('only!')
+  end)
+end)
+
+T.test('remote osc: multi-split at edge in 1-pane tab wraps locally without emitting OSC', function()
+  with_remote_osc_env(function()
+    local sent = {}
+    rodeo._set_exec(function()
+      return vim.json.encode({
+        result = {
+          edges = {
+            pane_id = 'p1',
+            left = true,
+            right = true,
+            up = true,
+            down = true,
+            layout = {
+              zoomed = false,
+              panes = {
+                { pane_id = 'p1', rect = { x = 0, y = 0, width = 120, height = 40 } },
+              },
+            },
+          },
+        },
+      }), '', 0
+    end)
+    rodeo._set_osc(function(seq)
+      sent[#sent + 1] = seq
+      return true
+    end)
+    vim.cmd('only!')
+    vim.cmd('vsplit')
+    local right_win = vim.api.nvim_get_current_win()
+    nav.move_cursor('right')
+    T.ok(vim.api.nvim_get_current_win() ~= right_win)
+    T.eq(#sent, 0)
+    vim.cmd('only!')
+  end)
+end)
+
+T.test('remote osc: true float emits focus OSC with zero CLI calls', function()
+  with_remote_osc_env(function()
+    local sent, exec_calls = {}, 0
+    rodeo._set_exec(function()
+      exec_calls = exec_calls + 1
+      return '{}', '', 0
+    end)
+    rodeo._set_osc(function(seq)
+      sent[#sent + 1] = seq
+      return true
+    end)
+    vim.cmd('only!')
+    local fbuf = vim.api.nvim_create_buf(false, true)
+    local float_win = vim.api.nvim_open_win(fbuf, true, {
+      relative = 'editor',
+      row = 1,
+      col = 1,
+      width = 10,
+      height = 5,
+      zindex = 50,
+    })
+    nav.move_cursor('left')
+    T.eq(exec_calls, 0)
+    T.eq(sent, { '\27]7578;rodeo;focus;left\7' })
+    vim.api.nvim_win_close(float_win, true)
+  end)
+end)
+
+T.test('remote osc: command-line window emits focus OSC with zero CLI calls', function()
+  with_remote_osc_env(function()
+    local win_mod = require('rodeo-splits.win')
+    local orig_cmdwin = win_mod.is_command_line_window
+    win_mod.is_command_line_window = function()
+      return true
+    end
+    local sent, exec_calls = {}, 0
+    rodeo._set_exec(function()
+      exec_calls = exec_calls + 1
+      return '{}', '', 0
+    end)
+    rodeo._set_osc(function(seq)
+      sent[#sent + 1] = seq
+      return true
+    end)
+    vim.cmd('only!')
+    local ok, err = xpcall(function()
+      nav.move_cursor('right')
+    end, debug.traceback)
+    win_mod.is_command_line_window = orig_cmdwin
+    if not ok then
+      error(err, 2)
+    end
+    T.eq(exec_calls, 0)
+    T.eq(sent, { '\27]7578;rodeo;focus;right\7' })
   end)
 end)
 

@@ -28,9 +28,29 @@ function M.check()
     )
   end
 
+  local transport = rodeo.transport()
+  local has_ui_send = type(vim.api.nvim_ui_send) == 'function'
+  local has_tty = false
+  local tty = io.open('/dev/tty', 'wb')
+  if tty then
+    has_tty = true
+    pcall(tty.close, tty)
+  end
+  local can_osc = has_ui_send or has_tty
+  vim.health.info(
+    ('transport: %s (configured=%s, nvim_ui_send=%s, tty=%s)'):format(
+      transport,
+      tostring(config.transport),
+      tostring(has_ui_send),
+      tostring(has_tty)
+    )
+  )
+
   local bin = rodeo.rodeo_bin()
   if vim.fn.executable(bin) == 1 then
     vim.health.ok(('rodeo binary executable: %s'):format(bin))
+  elseif transport == 'osc' and can_osc then
+    vim.health.info(('rodeo binary not executable: %s (not required in osc transport)'):format(bin))
   else
     vim.health.error(('rodeo binary not executable: %s'):format(bin))
   end
@@ -49,6 +69,8 @@ function M.check()
           vim.inspect(state.edges)
         )
       )
+    elseif transport == 'osc' and can_osc then
+      vim.health.warn(('pane edges unavailable after %.1f ms (osc transport still works)'):format(ms))
     else
       vim.health.error(('pane edges failed or timed out after %.1f ms'):format(ms))
     end

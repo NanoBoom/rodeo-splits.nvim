@@ -65,7 +65,7 @@ function M.resize(direction, amount)
     delegate = false
   end
 
-  if delegate then
+  if delegate and rodeo.transport() ~= 'osc' then
     local state = rodeo.get_pane_state()
     if state and state.zoomed then
       delegate = false

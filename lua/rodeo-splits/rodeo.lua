@@ -5,11 +5,18 @@ local M = {}
 local config = require('rodeo-splits.config')
 
 local exec_override = nil
+local osc_override = nil
 
 ---Test hook to override subprocess execution. Pass nil to restore default.
 ---@param fn fun(args: string[]): (string|nil, string|nil, number)|nil
 function M._set_exec(fn)
   exec_override = fn
+end
+
+---Test hook to override OSC sequence output. Pass nil to restore default.
+---@param fn fun(seq: string): boolean|nil
+function M._set_osc(fn)
+  osc_override = fn
 end
 
 ---Resolve the rodeo binary path.
@@ -175,12 +182,61 @@ function M.find_wrap_pane(state, direction)
   return best_id
 end
 
+---Resolve active transport mode: 'cli' or 'osc'.
+---@return 'cli'|'osc'
+function M.transport()
+  if config.transport == 'cli' then
+    return 'cli'
+  end
+  if config.transport == 'osc' then
+    return 'osc'
+  end
+  if vim.env.RODEO_CTL_SOCKET ~= nil and vim.env.RODEO_CTL_SOCKET ~= '' then
+    return 'cli'
+  end
+  if M.is_in_session() then
+    return 'osc'
+  end
+  return 'cli'
+end
+
+---Emit an OSC escape sequence to the host terminal.
+---@param seq string
+---@return boolean
+function M.send_osc(seq)
+  if osc_override then
+    return osc_override(seq) ~= false
+  end
+  if type(vim.api.nvim_ui_send) == 'function' then
+    local ok = pcall(vim.api.nvim_ui_send, seq)
+    if ok then
+      return true
+    end
+  end
+  local tty = io.open('/dev/tty', 'wb')
+  if tty then
+    local wok = pcall(function()
+      tty:write(seq)
+      tty:flush()
+    end)
+    pcall(tty.close, tty)
+    if wok then
+      return true
+    end
+  end
+  local cok = pcall(vim.fn.chansend, vim.v.stderr, seq)
+  return cok
+end
+
 ---Focus a rodeo pane in the given direction relative to current pane.
 ---@param direction '"left"'|'"right"'|'"up"'|'"down"'
 ---@return boolean
 function M.focus_pane(direction)
   if not M.is_in_session() then
     return false
+  end
+  if M.transport() == 'osc' then
+    return M.send_osc('\27]7578;rodeo;focus;' .. direction .. '\7')
   end
   local _, _, code = rodeo_exec({ 'pane', 'focus', '--direction', direction, '--current' })
   return code == 0
@@ -203,6 +259,9 @@ function M.unzoom()
   if not M.is_in_session() then
     return false
   end
+  if M.transport() == 'osc' then
+    return M.send_osc('\27]7578;rodeo;unzoom\7')
+  end
   local _, _, code = rodeo_exec({ 'pane', 'zoom', '--off', '--current' })
   return code == 0
 end
@@ -216,6 +275,9 @@ function M.resize_pane(direction, amount)
     return false
   end
   local amount_str = string.format('%.4f', amount)
+  if M.transport() == 'osc' then
+    return M.send_osc('\27]7578;rodeo;resize;' .. direction .. ';' .. amount_str .. '\7')
+  end
   local _, _, code = rodeo_exec({
     'pane',
     'resize',

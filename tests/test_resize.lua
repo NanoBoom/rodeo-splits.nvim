@@ -121,4 +121,47 @@ T.test('local vsplit resize adjusts width natively without calling rodeo', funct
   end)
 end)
 
+T.test('remote osc full-width resize emits OSC 7578 with zero CLI calls', function()
+  local saved = {
+    RODEO_CTL_SOCKET = vim.env.RODEO_CTL_SOCKET,
+    HC_TERMINAL_ID = vim.env.HC_TERMINAL_ID,
+    HERDR_ENV = vim.env.HERDR_ENV,
+    HERDR_PANE_ID = vim.env.HERDR_PANE_ID,
+  }
+  vim.env.RODEO_CTL_SOCKET = nil
+  vim.env.HC_TERMINAL_ID = 't1'
+  vim.env.HERDR_ENV = '1'
+  vim.env.HERDR_PANE_ID = 'p1'
+  config.transport = 'auto'
+  config.default_amount = 0.03
+  local sent, exec_calls = {}, 0
+  rodeo._set_exec(function()
+    exec_calls = exec_calls + 1
+    return '{}', '', 0
+  end)
+  rodeo._set_osc(function(seq)
+    sent[#sent + 1] = seq
+    return true
+  end)
+  local ok, err = xpcall(function()
+    vim.cmd('only!')
+    local b = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_set_current_buf(b)
+    vim.bo[b].buftype = ''
+    vim.bo[b].filetype = 'lua'
+    resize.resize('right')
+  end, debug.traceback)
+  for k, v in pairs(saved) do
+    vim.env[k] = v
+  end
+  config.transport = 'auto'
+  rodeo._set_exec(nil)
+  rodeo._set_osc(nil)
+  if not ok then
+    error(err, 2)
+  end
+  T.eq(exec_calls, 0)
+  T.eq(sent, { '\27]7578;rodeo;resize;right;0.0300\7' })
+end)
+
 T.summary()

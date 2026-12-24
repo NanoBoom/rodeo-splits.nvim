@@ -15,7 +15,9 @@ local function with_env(overrides, fn)
   for k, v in pairs(saved) do
     vim.env[k] = v
   end
+  config.transport = 'auto'
   rodeo._set_exec(nil)
+  rodeo._set_osc(nil)
   if not ok then
     error(err, 2)
   end
@@ -174,6 +176,74 @@ T.test('focus_pane_id invokes direct --pane CLI', function()
     end)
     T.ok(rodeo.focus_pane_id('p1'))
     T.eq(seen, { 'pane', 'focus', '--pane', 'p1' })
+  end)
+end)
+
+T.test('transport auto-detects cli locally and osc remotely with explicit overrides', function()
+  with_env({
+    RODEO_CTL_SOCKET = '/tmp/rodeo.sock',
+    HC_TERMINAL_ID = false,
+    HERDR_ENV = '1',
+    HERDR_PANE_ID = 'p1',
+  }, function()
+    config.transport = 'auto'
+    T.eq(rodeo.transport(), 'cli')
+    config.transport = 'osc'
+    T.eq(rodeo.transport(), 'osc')
+    config.transport = 'cli'
+    T.eq(rodeo.transport(), 'cli')
+  end)
+
+  with_env({
+    RODEO_CTL_SOCKET = false,
+    HC_TERMINAL_ID = 't1',
+    HERDR_ENV = '1',
+    HERDR_PANE_ID = 'p1',
+  }, function()
+    config.transport = 'auto'
+    T.eq(rodeo.transport(), 'osc')
+    config.transport = 'cli'
+    T.eq(rodeo.transport(), 'cli')
+  end)
+
+  with_env({
+    RODEO_CTL_SOCKET = false,
+    HC_TERMINAL_ID = false,
+    HERDR_BIN_PATH = false,
+    HERDR_ENV = false,
+    HERDR_PANE_ID = false,
+  }, function()
+    config.transport = 'auto'
+    T.eq(rodeo.transport(), 'cli')
+  end)
+end)
+
+T.test('osc transport emits OSC 7578 sequences for focus, resize, and unzoom', function()
+  with_env({
+    RODEO_CTL_SOCKET = false,
+    HC_TERMINAL_ID = 't1',
+    HERDR_ENV = '1',
+    HERDR_PANE_ID = 'p1',
+  }, function()
+    local sent = {}
+    local exec_calls = 0
+    rodeo._set_exec(function()
+      exec_calls = exec_calls + 1
+      return '{}', '', 0
+    end)
+    rodeo._set_osc(function(seq)
+      sent[#sent + 1] = seq
+      return true
+    end)
+    T.ok(rodeo.focus_pane('right'))
+    T.ok(rodeo.resize_pane('left', 0.03))
+    T.ok(rodeo.unzoom())
+    T.eq(exec_calls, 0)
+    T.eq(sent, {
+      '\27]7578;rodeo;focus;right\7',
+      '\27]7578;rodeo;resize;left;0.0300\7',
+      '\27]7578;rodeo;unzoom\7',
+    })
   end)
 end)
 
